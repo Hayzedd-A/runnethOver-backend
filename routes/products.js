@@ -1,10 +1,10 @@
-const express = require('express');
-const multer = require('multer');
-const vision = require('@google-cloud/vision');
-const axios = require('axios');
-const Joi = require('joi');
-const auth = require('../middleware/auth');
-const Product = require('../models/Product');
+const express = require("express");
+const multer = require("multer");
+const vision = require("@google-cloud/vision");
+const axios = require("axios");
+const Joi = require("joi");
+const auth = require("../middleware/auth");
+const Product = require("../models/Product");
 
 const router = express.Router();
 
@@ -17,37 +17,39 @@ const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
+    if (file.mimetype.startsWith("image/")) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed'));
+      cb(new Error("Only image files are allowed"));
     }
-  }
+  },
 });
 
 // Validation schema
 const searchSchema = Joi.object({
-  query: Joi.string().min(1).required()
+  query: Joi.string().min(1).required(),
 });
 
 // Upload image and search products
-router.post('/upload-image', auth, upload.single('image'), async (req, res) => {
+router.post("/upload-image", auth, upload.single("image"), async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ message: 'No image provided' });
+    if (!req.file)
+      return res.status(400).json({ message: "No image provided" });
 
     // Extract keywords using Google Vision
     const [result] = await client.labelDetection(req.file.buffer);
-    const labels = result.labelAnnotations.map(label => label.description);
+    const labels = result.labelAnnotations.map((label) => label.description);
 
     // Filter fashion-related keywords
-    const fashionKeywords = labels.filter(label =>
-      label.toLowerCase().includes('clothing') ||
-      label.toLowerCase().includes('fashion') ||
-      label.toLowerCase().includes('dress') ||
-      label.toLowerCase().includes('shirt') ||
-      label.toLowerCase().includes('shoe') ||
-      label.toLowerCase().includes('bag') ||
-      label.toLowerCase().includes('jewelry')
+    const fashionKeywords = labels.filter(
+      (label) =>
+        label.toLowerCase().includes("clothing") ||
+        label.toLowerCase().includes("fashion") ||
+        label.toLowerCase().includes("dress") ||
+        label.toLowerCase().includes("shirt") ||
+        label.toLowerCase().includes("shoe") ||
+        label.toLowerCase().includes("bag") ||
+        label.toLowerCase().includes("jewelry")
     );
 
     if (fashionKeywords.length === 0) {
@@ -55,68 +57,132 @@ router.post('/upload-image', auth, upload.single('image'), async (req, res) => {
     }
 
     // Search CJ for products
-    const query = fashionKeywords.slice(0, 3).join(' '); // Use top 3 keywords
+    const query = fashionKeywords.slice(0, 3).join(" "); // Use top 3 keywords
     const products = await searchCJProducts(query);
 
     res.json({ products, keywords: fashionKeywords });
   } catch (error) {
-    console.error('Image processing error:', error);
-    res.status(500).json({ message: 'Error processing image' });
+    console.error("Image processing error:", error);
+    res.status(500).json({ message: "Error processing image" });
   }
 });
 
 // Manual search
-router.get('/', auth, async (req, res) => {
+router.get("/", async (req, res) => {
   try {
     const { error } = searchSchema.validate(req.query);
-    if (error) return res.status(400).json({ message: error.details[0].message });
+    if (error)
+      return res.status(400).json({ message: error.details[0].message });
 
     const products = await searchCJProducts(req.query.query);
     res.json({ products });
   } catch (error) {
-    res.status(500).json({ message: 'Search error' });
+    console.log(error);
+    res.status(500).json({ message: "Search error" });
   }
 });
 
 // Helper function to search CJ products
+// async function searchCJProducts(query) {
+//   try {
+//     const response = await axios.post(
+//       "https://ads.api.cj.com/query",
+//       {
+//         query: `
+//         query {
+//           products(companyId: "${process.env.CJ_CID}", keywords: "${query}") {
+//             resultList {
+//               id
+//               title
+//               description
+//               price {
+//                 amount
+//                 currency
+//               }
+//               advertiserId
+//               catalogId
+//               linkCode(pid: ${process.env.CJ_PID}) {
+//                 clickUrl
+//               }
+//             }
+//           }
+//         }
+//       `,
+//       },
+//       {
+//         headers: {
+//           Authorization: process.env.CJ_PAT,
+//           "Content-Type": "application/json",
+//         },
+//       }
+//     );
+
+//     const products = response.data.data.products.resultList || [];
+
+//     // Filter fashion products and save to DB
+//     const fashionProducts = products.filter(
+//       (product) =>
+//         product.title.toLowerCase().includes("fashion") ||
+//         product.title.toLowerCase().includes("clothing") ||
+//         product.description?.toLowerCase().includes("fashion") ||
+//         product.description?.toLowerCase().includes("clothing")
+//     );
+
+//     // Save to database for caching
+//     for (const product of fashionProducts) {
+//       await Product.findOneAndUpdate(
+//         { id: product.id },
+//         {
+//           ...product,
+//           lastUpdated: new Date(),
+//         },
+//         { upsert: true, new: true }
+//       );
+//     }
+
+//     return fashionProducts;
+//   } catch (error) {
+//     console.error("CJ API error:", error.response.data || error.message);
+//     return [];
+//   }
+// }
+
 async function searchCJProducts(query) {
   try {
-    const response = await axios.post('https://ads.api.cj.com/query', {
-      query: `
+    const response = await axios.post(
+      "https://ads.api.cj.com/query",
+      {
+        query: `
         query {
           products(companyId: "${process.env.CJ_CID}", keywords: "${query}") {
             resultList {
               id
               title
-              description
-              price {
-                amount
-                currency
-              }
-              advertiserId
-              catalogId
-              linkCode(pid: "9999999") {
+              linkCode(pid: ${process.env.CJ_PID}) {
                 clickUrl
               }
             }
           }
         }
-      `
-    }, {
-      headers: {
-        'Authorization': `Bearer ${process.env.CJ_PAT}`,
-        'Content-Type': 'application/json'
+      `,
+      },
+      {
+        headers: {
+          "Authorization": process.env.CJ_PAT,
+          "Content-Type": "application/json",
+        },
       }
-    });
+    );
 
     const products = response.data.data.products.resultList || [];
 
     // Filter fashion products and save to DB
-    const fashionProducts = products.filter(product =>
-      product.title.toLowerCase().includes('fashion') ||
-      product.title.toLowerCase().includes('clothing') ||
-      product.description?.toLowerCase().includes('fashion') ||
-      product.description?.toLowerCase().includes('clothing')
+    const fashionProducts = products.filter(
+      (product) =>
+        product.title.toLowerCase().includes("fashion") ||
+        product.title.toLowerCase().includes("clothing") ||
+        product.description?.toLowerCase().includes("fashion") ||
+        product.description?.toLowerCase().includes("clothing")
     );
 
     // Save to database for caching
@@ -125,7 +191,7 @@ async function searchCJProducts(query) {
         { id: product.id },
         {
           ...product,
-          lastUpdated: new Date()
+          lastUpdated: new Date(),
         },
         { upsert: true, new: true }
       );
@@ -133,9 +199,10 @@ async function searchCJProducts(query) {
 
     return fashionProducts;
   } catch (error) {
-    console.error('CJ API error:', error);
+    console.error("CJ API error:", error.response.data || error.message);
     return [];
   }
 }
+
 
 module.exports = router;
