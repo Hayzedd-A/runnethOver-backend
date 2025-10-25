@@ -9,7 +9,7 @@ const User = require('../models/User');
 const router = express.Router();
 
 // Ensure uploads directory exists
-const uploadsDir = path.join(__dirname, '../uploads/profiles');
+const uploadsDir = path.join(__dirname, '../storage/uploads/profiles');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }

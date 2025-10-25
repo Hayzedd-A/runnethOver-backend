@@ -35,7 +35,7 @@ app.use('/uploads', (req, res, next) => {
   next();
 });
 // Static files
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static('storage/uploads'));
 
 // Passport middleware
 app.use(passport.initialize());
