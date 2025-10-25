@@ -37,9 +37,10 @@ router.post("/upload-image", auth, upload.single("image"), async (req, res) => {
       return res.status(400).json({ message: "No image provided" });
 
     // Extract keywords using Google Vision
-    const [result] = await client.labelDetection(req.file.buffer);
+    const labelResult = await client.labelDetection(req.file.buffer);
+    const result = labelResult[0]
     const labels = result.labelAnnotations.map((label) => label.description);
-
+    console.log({labelResult, labels})
     // Filter fashion-related keywords
     const fashionKeywords = labels.filter(
       (label) =>
@@ -53,14 +54,14 @@ router.post("/upload-image", auth, upload.single("image"), async (req, res) => {
     );
 
     if (fashionKeywords.length === 0) {
-      return res.json({ products: [], keywords: labels });
+      return res.json({ products: [], keywords: labels, labelResult });
     }
 
     // Search CJ for products
     const query = fashionKeywords.slice(0, 3).join(" "); // Use top 3 keywords
     const products = await searchCJProducts(query);
 
-    res.json({ products, keywords: fashionKeywords });
+    res.json({ products, keywords: fashionKeywords, labelResult });
   } catch (error) {
     console.error("Image processing error:", error);
     res.status(500).json({ message: "Error processing image" });
@@ -148,6 +149,7 @@ router.get("/", async (req, res) => {
 // }
 
 async function searchCJProducts(query) {
+  console.log("fetching from cj products api", query)
   try {
     const response = await axios.post(
       "https://ads.api.cj.com/query",
@@ -173,6 +175,8 @@ async function searchCJProducts(query) {
         },
       }
     );
+
+    console.log(JSON.stringify(response.data))
 
     const products = response.data.data.products.resultList || [];
 

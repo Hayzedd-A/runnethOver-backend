@@ -79,7 +79,7 @@ router.put('/', auth, async (req, res) => {
 });
 
 // Upload profile image
-router.post('/image', auth, upload.single('profileImage'), async (req, res) => {
+router.post('/image', auth, upload.single('image'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: 'No image provided' });
 
